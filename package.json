@@ -1,0 +1,13 @@
+{
+  "name": "ugme-history-of-medicine",
+  "version": "1.0.0",
+  "description": "Interactive History of Medicine Timeline for University UGME Faculty (SED 2115A)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "mongoose": "^8.5.1"
+  }
+}

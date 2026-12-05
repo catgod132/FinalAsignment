@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Timeline | The History of Medicine</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #f1f5f9;
+      color: #1e293b;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top-Right Back Button */
+    .back-btn {
+      position: fixed;
+      top: 14px;
+      right: 20px;
+      z-index: 1000;
+      background: #0f3d5e;
+      color: #ffffff;
+      text-decoration: none;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+    }
+    .back-btn:hover { background: #1e5b88; }
+
+    /* Top Bar matching Mockup */
+    header {
+      background: #ffffff;
+      padding: 1rem 180px 1rem 1.75rem;
+      border-bottom: 2px solid #cbd5e1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    .title-block h1 {
+      font-size: 1.45rem;
+      color: #0f3d5e;
+    }
+    .title-block span {
+      font-size: 0.9rem;
+      color: #64748b;
+    }
+    .search-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .search-wrap input {
+      padding: 8px 14px;
+      border: 1.5px solid #94a3b8;
+      border-radius: 20px;
+      width: 250px;
+      font-size: 0.92rem;
+    }
+    .search-wrap input:focus {
+      outline: none;
+      border-color: #0d9488;
+    }
+
+    /* Main Timeline Canvas Container — Stock horizontal scrollbar hidden */
+    .timeline-viewport {
+      flex: 1;
+      overflow-x: hidden;
+      overflow-y: auto;
+      position: relative;
+      background-color: #f8fafc;
+      background-image: radial-gradient(#cbd5e1 1.2px, transparent 1.2px);
+      background-size: 28px 28px;
+    }
+    .timeline-canvas {
+      position: relative;
+      width: 2900px;
+      height: 1020px;
+    }
+    svg#arrows-svg {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    /* Branching Nodes */
+    .node {
+      position: absolute;
+      width: 310px;
+      background: #ffffff;
+      border: 2.5px solid #0f3d5e;
+      border-radius: 22px;
+      padding: 16px 20px;
+      box-shadow: 0 8px 20px rgba(15, 61, 94, 0.1);
+      cursor: pointer;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+    .node:hover {
+      transform: translateY(-4px) scale(1.02);
+      box-shadow: 0 14px 26px rgba(13, 148, 136, 0.22);
+      border-color: #0d9488;
+    }
+    .node.dimmed { opacity: 0.25; }
+    .node.highlighted {
+      border-color: #0d9488;
+      box-shadow: 0 0 0 5px rgba(13, 148, 136, 0.25);
+    }
+    .node-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #0d9488;
+      margin-bottom: 5px;
+    }
+    .node-title {
+      font-size: 1.08rem;
+      font-weight: 700;
+      color: #0f3d5e;
+      margin-bottom: 3px;
+    }
+    .node-theorist {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #475569;
+      margin-bottom: 8px;
+    }
+    .node-text {
+      font-size: 0.85rem;
+      line-height: 1.45;
+      color: #334155;
+    }
+    .node-hint {
+      margin-top: 8px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #0284c7;
+    }
+
+    /* Custom 400 B.C. to Modern Era Horizontal Slider Bar */
+    .slider-bar-container {
+      background: #ffffff;
+      border-top: 2px solid #cbd5e1;
+      padding: 0.85rem 2rem;
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+    }
+    .slider-label {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #0f3d5e;
+      white-space: nowrap;
+    }
+    input[type="range"]#timeline-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 12px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]#timeline-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #0f3d5e;
+      border: 3px solid #0d9488;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      cursor: grab;
+    }
+    input[type="range"]#timeline-slider::-moz-range-thumb {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #0f3d5e;
+      border: 3px solid #0d9488;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      cursor: grab;
+    }
+
+    /* Detail Popup Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1100;
+      padding: 1rem;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: #ffffff;
+      max-width: 520px;
+      width: 100%;
+      border-radius: 16px;
+      padding: 1.75rem;
+      border: 2px solid #0f3d5e;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+      position: relative;
+    }
+    .modal-close {
+      position: absolute;
+      top: 12px;
+      right: 16px;
+      background: none;
+      border: none;
+      font-size: 1.6rem;
+      cursor: pointer;
+      color: #64748b;
+    }
+    .modal-card h2 { color: #0f3d5e; margin-bottom: 4px; }
+    .modal-meta { color: #0d9488; font-weight: 600; font-size: 0.92rem; margin-bottom: 12px; }
+    .modal-desc { line-height: 1.6; margin-bottom: 14px; color: #1e293b; }
+    .terms-box {
+      background: #f0f9ff;
+      border-left: 4px solid #0284c7;
+      padding: 10px 14px;
+      border-radius: 6px;
+    }
+    .terms-box h3 { font-size: 0.85rem; text-transform: uppercase; color: #0f3d5e; margin-bottom: 6px; }
+    .terms-box p { font-size: 0.88rem; line-height: 1.45; margin-bottom: 6px; }
+
+    footer {
+      background: #0f3d5e;
+      color: #e2e8f0;
+      text-align: center;
+      padding: 0.75rem;
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-btn">← Back to Home</a>
+
+  <header>
+    <div class="title-block">
+      <h1>Theories: The History of Medicine</h1>
+      <span>(400 B.C. – Modern Era) &bull; Drag the timeline bar below to move left/right &bull; Click any node</span>
+    </div>
+    <div class="search-wrap">
+      <input type="text" id="search-input" placeholder="Search theory or theorist..." />
+    </div>
+  </header>
+
+  <div class="timeline-viewport" id="timeline-viewport">
+    <div class="timeline-canvas" id="timeline-canvas">
+      <svg id="arrows-svg"></svg>
+      <div id="nodes-container"></div>
+    </div>
+  </div>
+
+  <!-- 400 B.C. to Modern Era Horizontal Scroll Slider -->
+  <div class="slider-bar-container">
+    <span class="slider-label">400 B.C.</span>
+    <input type="range" id="timeline-slider" min="0" max="100" value="0" aria-label="Slide timeline from 400 B.C. to Modern Era" />
+    <span class="slider-label">Modern Era</span>
+  </div>
+
+  <!-- Node Detail Modal -->
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="modal-card">
+      <button class="modal-close" id="modal-close">&times;</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <footer>
+    Created for the University Undergraduate Medical Education (UGME) Faculty &bull; SED 2115A Team Project
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

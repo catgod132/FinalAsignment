@@ -1,15 +1,17 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const path = require('path');
+const os = require('os');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/ugme_medicine_history';
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// --- Mongoose Schema ---
+// --- Mongoose Schemas & Models ---
 const theorySchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
   title: { type: String, required: true },
@@ -24,6 +26,16 @@ const theorySchema = new mongoose.Schema({
 });
 
 const Theory = mongoose.model('Theory', theorySchema);
+
+const searchLogSchema = new mongoose.Schema({
+  query: { type: String, required: true, trim: true, maxlength: 200 },
+  matchCount: { type: Number, default: 0 },
+  matchedIds: [String],
+  clientIp: { type: String },
+  searchedAt: { type: Date, default: Date.now }
+});
+
+const SearchLog = mongoose.model('SearchLog', searchLogSchema);
 
 // --- Seed Data Matching Prototype ---
 const initialTheories = [
@@ -215,6 +227,7 @@ async function connectAndSeed() {
 
 connectAndSeed();
 
+// --- API Routes ---
 app.get('/api/theories', async (req, res) => {
   try {
     if (dbConnected) {
@@ -227,7 +240,60 @@ app.get('/api/theories', async (req, res) => {
   }
 });
 
-// Explicit routes for the 3 HTML pages
+// Store what users search in MongoDB
+app.post('/api/searches', async (req, res) => {
+  try {
+    const rawQuery = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+    if (!rawQuery) {
+      return res.status(400).json({ error: 'Search query cannot be empty.' });
+    }
+
+    const cleanQuery = rawQuery.slice(0, 200);
+    const matchCount = Number.isFinite(Number(req.body?.matchCount))
+      ? Math.max(0, Math.floor(Number(req.body.matchCount)))
+      : 0;
+    const matchedIds = Array.isArray(req.body?.matchedIds)
+      ? req.body.matchedIds.filter((id) => typeof id === 'string').slice(0, 50)
+      : [];
+
+    const clientIp =
+      req.headers['x-forwarded-for']?.toString().split(',')[0].trim() ||
+      req.socket?.remoteAddress ||
+      'unknown';
+
+    if (!dbConnected) {
+      return res.status(202).json({ stored: false, reason: 'Database offline; search not persisted.' });
+    }
+
+    const log = await SearchLog.create({
+      query: cleanQuery,
+      matchCount,
+      matchedIds,
+      clientIp
+    });
+
+    return res.status(201).json({ stored: true, id: log._id });
+  } catch (err) {
+    console.error('Failed to save search log:', err.message);
+    return res.status(500).json({ stored: false, error: 'Failed to log search.' });
+  }
+});
+
+// View recent user searches (e.g., GET http://<wifi-ip>:3000/api/searches)
+app.get('/api/searches', async (req, res) => {
+  try {
+    if (!dbConnected) {
+      return res.json({ data: [], dbConnected: false });
+    }
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+    const logs = await SearchLog.find().sort({ searchedAt: -1 }).limit(limit).lean();
+    return res.json({ data: logs, dbConnected: true });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to retrieve search logs.' });
+  }
+});
+
+// --- Explicit Routes for the 3 HTML Pages ---
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/timeline', (req, res) => res.sendFile(path.join(__dirname, 'public', 'timeline.html')));
 app.get('/sources', (req, res) => res.sendFile(path.join(__dirname, 'public', 'sources.html')));
@@ -238,6 +304,29 @@ app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.ht
 process.on('uncaughtException', (err) => console.error('Prevented crash:', err));
 process.on('unhandledRejection', (err) => console.error('Prevented crash:', err));
 
-app.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
+function getLocalIpv4Addresses() {
+  const interfaces = os.networkInterfaces();
+  const addresses = [];
+
+  for (const name of Object.keys(interfaces)) {
+    for (const net of interfaces[name] || []) {
+      if (net.family === 'IPv4' && !net.internal) {
+        addresses.push(net.address);
+      }
+    }
+  }
+
+  return addresses;
+}
+
+app.listen(PORT, HOST, () => {
+  const lanIps = getLocalIpv4Addresses();
+  console.log(`Server running locally at http://localhost:${PORT}`);
+  if (lanIps.length > 0) {
+    lanIps.forEach((ip) => {
+      console.log(`Local Wi-Fi access:   http://${ip}:${PORT}`);
+    });
+  } else {
+    console.log('No external IPv4 interface detected. Check your Wi-Fi connection.');
+  }
 });
